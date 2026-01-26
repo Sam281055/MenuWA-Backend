@@ -1,25 +1,42 @@
-import { createMiddleware } from 'hono/factory';
-import { getSupabaseClient} from '../lib/supabase';
+import { createMiddleware } from 'hono/factory'
+import { getSupabaseClient } from '../lib/supabase'
 
 export const authMiddleware = createMiddleware(async (c, next) => {
-    const supabase = getSupabaseClient(c.env);
-
-    const authHeader = c.req.header('Authorization');
-
+    const authHeader = c.req.header('Authorization')
     if (!authHeader) {
-        return c.json({ error: 'Missing Authorization header' }, 401);
+        return c.json({ error: 'Missing Authorization header' }, 401)
     }
 
-    const token = authHeader.replace('Bearer ', '');
+    // 🔐 Cliente AUTENTICADO (JWT viaja)
+    const supabase = getSupabaseClient(c.env, authHeader)
 
-    const { data, error } = await supabase.auth.getUser(token);
+    // 1️⃣ Validar token
+    const { data: authData, error: authError } =
+        await supabase.auth.getUser()
 
-    if (error || !data.user) {
-        return c.json({ error: 'Invalid token' }, 401);
+    if (authError || !authData?.user) {
+        return c.json({ error: 'Invalid token' }, 401)
     }
 
-    // Guardamos el user en el contexto
-    c.set('user', data.user);
+    c.set('user', authData.user)
 
-    await next();
-});
+    // 2️⃣ Resolver dominio DESDE profiles (CLAVE)
+    const { data: profile, error: profileError } = await supabase
+        .from('profiles')
+        .select('business_id, role')
+        .single()
+
+    if (profileError || !profile?.business_id) {
+        return c.json({ error: 'User not linked to a business' }, 403)
+    }
+
+    c.set('appUser', {
+        business_id: profile.business_id,
+        role: profile.role,
+    })
+
+    // 3️⃣ Reusar el cliente autenticado
+    c.set('supabase', supabase)
+
+    await next()
+})

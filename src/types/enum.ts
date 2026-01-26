@@ -8,5 +8,6 @@ export enum OrderStatus {
   CONFIRMED = 'CONFIRMED',
   PREPARING = 'PREPARING',
   READY = 'READY',
-  DONE = 'DONE'
+  DONE = 'DONE',
+  CANCELLED = 'CANCELLED'
 }
